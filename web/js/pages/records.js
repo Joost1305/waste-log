@@ -19,6 +19,7 @@ export async function renderRecords() {
     <div class="page-head"><h1>${t('rec_title')}</h1>
       <div class="page-actions no-print">
         <button type="button" class="btn-sm" id="rec-print">&#128424; ${t('print')}</button>
+        <button type="button" class="btn-sm" data-pdf>&#11015; ${t('save_pdf')}</button>
         <button type="button" class="btn-sm" id="rec-xlsx">&#11015; ${t('export_xlsx')}</button></div></div>
     <form class="card filters no-print" id="rec-filters">
       ${meta.restaurants.length > 1 ? `<div><label>${t('restaurant')}</label>${sel('restaurant_id', meta.restaurants, (x) => x.name)}</div>` : ''}

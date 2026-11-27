@@ -39,7 +39,8 @@ export async function renderImpact(rest) {
         <p class="impact-sub">${t('imp_pub_sub')}</p>
       </div>
       <div class="impact-tools no-print"><div class="lang-toggle" id="imp-lang" role="group" aria-label="Language"></div>
-        <button type="button" class="btn-sm" id="imp-print">&#128424; ${t('print')}</button></div>
+        <button type="button" class="btn-sm" id="imp-print">&#128424; ${t('print')}</button>
+        <button type="button" class="btn-sm" data-pdf>&#11015; ${t('save_pdf')}</button></div>
     </header>
     ${d.is_demo ? `<div class="note" style="margin:0 0 16px">${t('imp_pub_demo')}</div>` : ''}
     <section class="grid grid-kpi">

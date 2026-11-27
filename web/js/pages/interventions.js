@@ -27,6 +27,7 @@ export async function renderInterventions(rest = []) {
     <div class="page-head"><div><h1>${t('nav_interventions')}</h1><div class="muted small">${t('iv_sub')}</div></div>
       <div class="page-actions no-print">
         <button type="button" class="btn-sm" id="iv-print">&#128424; ${t('print')}</button>
+        <button type="button" class="btn-sm" data-pdf>&#11015; ${t('save_pdf')}</button>
         ${canManage() && own ? `<button type="button" class="btn-sm btn-primary" id="iv-new" data-keep>+ ${t(tab === 'interventions' ? 'iv_new' : 'bp_new')}</button>` : ''}
       </div></div>
     <div class="seg no-print" role="tablist">

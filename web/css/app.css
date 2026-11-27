@@ -747,3 +747,15 @@ tr.sc-current td { background: var(--surface-2); }
 
 /* Settings lists: search above the table */
 .crud-search { margin: 0 0 10px; max-width: 420px; }
+
+/* ------------------------------------------------ save as PDF: lay the page out like paper while it is photographed */
+body.pdf-mode .app { width: 1000px !important; max-width: 1000px !important; }
+body.pdf-mode .no-print, body.pdf-mode .filters, body.pdf-mode .pa-more, body.pdf-mode .pa-menu { display: none !important; }
+body.pdf-mode .print-only { display: block !important; }
+body.pdf-mode .print-head { border-bottom: 2px solid var(--primary); padding-bottom: 6px; margin-bottom: 12px; font-size: 13px; color: var(--ink-2); }
+body.pdf-mode .print-head .print-title { font-size: 22px; font-weight: 700; color: var(--ink); margin: 2px 0; }
+body.pdf-mode .page-head h1 { display: none; }
+body.pdf-mode .card { box-shadow: none; }
+body.pdf-mode .grid-kpi { grid-template-columns: repeat(4, 1fr); }
+body.pdf-mode .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.pdf-mode .table-wrap { overflow: visible; }

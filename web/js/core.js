@@ -193,7 +193,113 @@ export function printHeader(title, selection) {
     <div class="print-title">${esc(title)}</div>${selection ? `<div>${esc(selection)}</div>` : ''}
     <div class="small">${t('printed')}: ${fmt.dateTime(new Date().toISOString())}</div></div>`;
 }
-export function printPage() { window.print(); }
+// Print: opens the browser's print window. Some browsers and installed apps silently ignore window.print();
+// the browser always announces a real print window with 'beforeprint', so when that does not come,
+// say so and offer the PDF button, which does not depend on the print window.
+export function printPage() {
+  let opened = false;
+  const on = () => { opened = true; };
+  window.addEventListener('beforeprint', on, { once: true });
+  try { window.print(); } catch { /* treated as not opened */ }
+  setTimeout(() => {
+    window.removeEventListener('beforeprint', on);
+    if (!opened) toast(t('print_blocked'), 'error', 9000);
+  }, 1500);
+}
+
+// ------------------------------------------------------------------ save as PDF (without the print window)
+// Builds the PDF in the app: the page is laid out at paper width with the print header, each card is
+// photographed (html2canvas) and placed on A4 pages (jsPDF) without cutting a card in half where possible.
+// The two libraries are only loaded on the first use.
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = resolve; el.onerror = () => reject(new Error(`Could not load ${src}`));
+    document.head.appendChild(el);
+  });
+}
+let pdfLibs = null;
+const pdfReady = () => (pdfLibs = pdfLibs || Promise.all([
+  window.html2canvas ? null : loadScript('vendor/html2canvas.min.js'),
+  window.jspdf ? null : loadScript('vendor/jspdf.umd.min.js'),
+]).catch((e) => { pdfLibs = null; throw e; }));
+
+const PDF_BLOCKS = '.print-head, .page-head, .card, .grid, .insight, .bp-grid, .iv-card, .gal-grid, .lb-podium, .table-wrap';
+function pdfBlocks(root) {
+  const out = [];
+  const walk = (el) => {
+    [...el.children].forEach((c) => {
+      if (c.matches('.no-print, .filters, .pa-menu, script, style') || c.offsetParent === null && !c.matches('.print-only')) return;
+      if (c.matches(PDF_BLOCKS)) out.push(c);
+      else if (c.children.length) walk(c);
+    });
+  };
+  walk(root);
+  return out;
+}
+
+export async function savePdf() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  const title = (root.querySelector('.page-head h1') || {}).textContent || document.title;
+  toast(t('pdf_making'), '', 20000);
+  const body = document.body;
+  try {
+    await pdfReady();
+    body.classList.add('pdf-mode');
+    resizeCharts();
+    await new Promise((r) => setTimeout(r, 400));
+    await Promise.all([...root.querySelectorAll('img')].map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const M = 12; const W = 210 - 2 * M; const H = 297 - 2 * M; const GAP = 4;
+    let y = M; let first = true;
+    for (const el of pdfBlocks(root)) {
+      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      if (!canvas.width || !canvas.height) continue;
+      const h = (canvas.height / canvas.width) * W;
+      if (h <= H) {
+        if (!first && y + h > M + H) { doc.addPage(); y = M; }
+        doc.addImage(canvas, 'JPEG', M, y, W, h, undefined, 'FAST');
+        y += h + GAP;
+      } else {
+        // taller than a page (a long table): cut it into page-high slices
+        const slicePx = Math.floor((H / W) * canvas.width);
+        for (let top = 0; top < canvas.height; top += slicePx) {
+          if (!first || top > 0) { doc.addPage(); y = M; }
+          const part = document.createElement('canvas');
+          part.width = canvas.width; part.height = Math.min(slicePx, canvas.height - top);
+          part.getContext('2d').drawImage(canvas, 0, top, canvas.width, part.height, 0, 0, canvas.width, part.height);
+          const ph = (part.height / part.width) * W;
+          doc.addImage(part, 'JPEG', M, y, W, ph, undefined, 'FAST');
+          y += ph + GAP; first = false;
+        }
+      }
+      first = false;
+    }
+    const name = `WASTE log - ${title.trim()} - ${todayIso()}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+    const blob = doc.output('blob');
+    const file = new File([blob], name, { type: 'application/pdf' });
+    // Phones and tablets: the share sheet (Save to Files, Mail, WhatsApp). Computers: a normal download.
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); } catch { /* closed the share sheet */ }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    toast(t('pdf_done'));
+  } catch (e) {
+    toastError(e);
+  } finally {
+    body.classList.remove('pdf-mode');
+    resizeCharts();
+  }
+}
+// Any button marked data-pdf saves the current page as PDF
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-pdf]')) savePdf(); });
 
 // Charts are drawn on canvas at screen size; redraw them at paper size before printing and back after.
 function resizeCharts() {

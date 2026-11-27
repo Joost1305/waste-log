@@ -24,6 +24,7 @@ export async function renderDashboard() {
     <div class="page-head"><div><h1>${t('dash_title')}</h1><div class="muted small" id="dash-period"></div></div>
       <div class="page-actions no-print">
         <button type="button" class="btn-sm" id="dash-print">&#128424; ${t('print')}</button>
+        <button type="button" class="btn-sm" data-pdf>&#11015; ${t('save_pdf')}</button>
         <button type="button" class="btn-sm" id="dash-xlsx">&#11015; ${t('export_xlsx')}</button></div></div>
     <form class="card filters no-print" id="dash-filters">
       ${meta.restaurants.length > 1 ? `<div><label>${t('restaurant')}</label><select name="restaurant_id"><option value="">${t('all_restaurants')}</option>

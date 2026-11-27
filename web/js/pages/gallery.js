@@ -19,7 +19,8 @@ export async function renderGallery() {
     <div class="page-head"><div><h1>${t('gal_title')}</h1><div class="muted small">${t('gal_sub')}</div></div>
       <div class="page-actions no-print"><button type="button" class="btn-sm btn-primary" id="gal-show">&#9654; ${t('ss_start')}</button>
         ${meta.permissions.dashboard ? `<button type="button" class="btn-sm" id="gal-poster">&#128444; ${t('pst_button')}</button>` : ''}
-        <button type="button" class="btn-sm" id="gal-print">&#128424; ${t('print')}</button></div></div>
+        <button type="button" class="btn-sm" id="gal-print">&#128424; ${t('print')}</button>
+        <button type="button" class="btn-sm" data-pdf>&#11015; ${t('save_pdf')}</button></div></div>
     <form class="card filters no-print" id="gal-filters">
       ${meta.restaurants.length > 1 ? `<div><label>${t('restaurant')}</label><select name="restaurant_id"><option value="">${t('all_restaurants')}</option>
         ${meta.restaurants.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>` : ''}
