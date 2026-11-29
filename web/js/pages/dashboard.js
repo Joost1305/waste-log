@@ -10,6 +10,7 @@ import { showCostInfo } from '../cost.js';
 import { summaryHtml, dailyChart, dailyChartNote, weatherCardHtml, dayLabel, kgPerOpenDay } from '../dash-insights.js';
 import { loadStreak, badgesHtml, openCertificate } from '../streaks.js';
 import { openModal } from '../core.js';
+import { loadBenchmarks, ourPerGuest, benchmarkCardHtml } from '../benchmarks.js';
 
 const charts = [];
 let q; let last = null;
@@ -150,6 +151,7 @@ function draw(d, daily) {
         ${co2Eq ? `<div class="eq">${co2Eq} <span class="eq-tag">${t('eq_indication')}</span></div>` : ''}
         <div class="delta muted link-ish">${t('co2_short')}</div></button>
     </div>
+    <div id="dash-bench" style="margin-top:16px"></div>
     <div style="margin-top:16px">${targetHtml}</div>
     ${daily ? `<div class="card" style="margin-top:16px"><h2>${t('dc_title')}</h2><div class="chart-box tall"><canvas id="c-daily"></canvas></div>
       ${dailyChartNote(daily) ? `<div class="note">${dailyChartNote(daily)}</div>` : ''}</div>` : ''}
@@ -188,7 +190,7 @@ function draw(d, daily) {
       <div class="note">${t('rate_note')}</div>
     </div>`;
 
-  loadSales(); loadStreaks(); loadHealth();
+  loadSales(); loadStreaks(); loadHealth(); loadBench(d, daily);
   $('#kpi-co2').onclick = () => showCo2Info(null, null, Number(T.co2e_kg));
   $('#kpi-cost').onclick = () => showCostInfo(d.valuation_mix, T.value, state.meta.organization.default_value_per_kg);
 
@@ -255,6 +257,16 @@ function sectionCard(rows) {
     [t('lb_section'), 'kg', t('ds_share'), t('value')],
     rows.map((r) => [name(r), `<span class="nowrap">${fmt.kg(r.kg, 1)}</span>`, share(r), `<span class="nowrap">${fmt.money(r.value)}</span>`]),
     [false, true, true, true])}</div>`;
+}
+
+// ------------------------------------------------------------------ benchmark (main kitchen type big, the others small)
+async function loadBench(d, daily) {
+  let all;
+  try { all = await loadBenchmarks(); } catch { return; }
+  const box = $('#dash-bench');
+  if (!box) return;
+  const org = state.meta.organization || {};
+  box.innerHTML = benchmarkCardHtml(all, org.benchmark_segment, ourPerGuest(d, daily), !!state.meta.permissions.org_settings);
 }
 
 // ------------------------------------------------------------------ streaks (badges and certificates)

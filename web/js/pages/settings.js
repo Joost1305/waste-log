@@ -7,6 +7,7 @@ import { openProductImport } from '../product-import.js';
 import { openMissingProducts } from '../missing-products.js';
 import { renderInvoices } from '../invoices.js';
 import { renderSales, openTillLinks } from '../sales.js';
+import { loadBenchmarks } from '../benchmarks.js';
 
 // Sales (till reports) is an option per organization, switched on in Settings › Organization
 const salesOn = () => !!(state.meta.organization && state.meta.organization.sales_enabled);
@@ -261,7 +262,8 @@ async function openPublic(restSlug) {
 }
 
 async function renderOrg(el) {
-  const org = (await api('/organization')).data;
+  const [org, benches] = await Promise.all([api('/organization').then((r) => r.data), loadBenchmarks().catch(() => [])]);
+  const L = lang();
   const fields = [
     { name: 'name', label: t('name'), required: true },
     { name: 'default_value_per_kg', label: t('default_value'), type: 'number', step: '0.01', required: true },
@@ -270,13 +272,17 @@ async function renderOrg(el) {
     { name: 'weather_enabled', label: t('weather_enabled'), type: 'checkbox' },
     { name: 'sales_enabled', label: t('sales_enabled'), type: 'checkbox' },
   ];
+  // Which benchmark the dashboard shows big; the others stay visible, smaller
+  const bField = benches.length ? [{ name: 'benchmark_segment', label: t('bm_setting'), type: 'select', blank: false, numericValue: false,
+    options: benches.map((b) => ({ value: b.segment, label: (b.labels && (b.labels[L] || b.labels.en)) || b.segment })) }] : [];
   el.innerHTML = `<form class="card" id="org-form"><h2>${t('set_org')}</h2>${formHtml(fields, org)}
     <p class="small muted" style="margin-top:-6px">${t('sales_enabled_hint')}</p>
+    ${bField.length ? `${formHtml(bField, org)}<p class="small muted" style="margin-top:-6px">${t('bm_setting_hint')}</p>` : ''}
     <button class="btn-primary" type="submit">${t('save')}</button></form>`;
   $('#org-form').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const body = readForm(el, fields);
+      const body = readForm(el, [...fields, ...bField]);
       await api('/organization', { method: 'PATCH', body }); await loadMeta(); toast(t('org_saved'));
       // The Sales page appears or disappears in the menu
       if (!!body.sales_enabled !== !!org.sales_enabled) renderSettings(['organization']);

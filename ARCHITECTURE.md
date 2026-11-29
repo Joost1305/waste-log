@@ -1,6 +1,6 @@
 # Architecture
 
-Updated 19 November 2026, after migration 0047. Source of truth is the code in the
+Updated 29 November 2026, after migration 0048. Source of truth is the code in the
 `Joost1305/waste-log` repo; this document describes what is actually built.
 
 ## 1. Product architecture
@@ -81,16 +81,16 @@ permissions. A user can never grant a role above their own.
 
 ## 5. Data model
 
-Schema in `supabase/migrations/` (0001 to 0047). Groups:
+Schema in `supabase/migrations/` (0001 to 0048). Groups:
 
-- **Tenancy:** organizations (incl. `hidden_pages`), restaurants (incl. `open_days`, coordinates), roles, users, user_restaurants, sections, audit_log
+- **Tenancy:** organizations (incl. `hidden_pages`, `benchmark_segment`), restaurants (incl. `open_days`, coordinates), roles, users, user_restaurants, sections, audit_log
 - **Taxonomy:** waste_categories (+ CO₂ factor), categories, waste_reasons (avoidable or not; inedible trim counts in kg and CO₂ but not in euros)
 - **Purchasing:** suppliers, products (prices, CO₂ per product from RIVM, English name), invoices, invoice_items
 - **Sales (optional per organization):** sales_reports, sales_lines, sales_groups, sales_item_links
 - **Menu and guests:** menu_items, menu_waste, daily_covers
 - **Waste:** waste_records (weight, weight source: weighed / scale photo / AI estimate, valuation, CO₂, photo, AI suggestion and whether it was accepted)
 - **Context:** weather_records
-- **Improvement loop:** targets (week / month / year, baseline), interventions, framework_principles + intervention_principles (SENSE), best_practices, prevention_ideas, leaderboard_awards, industry_examples
+- **Improvement loop:** targets (week / month / year, baseline), interventions, framework_principles + intervention_principles (SENSE), best_practices, prevention_ideas, leaderboard_awards, industry_examples (kind case / practice, segment), benchmarks (reference values per kind of kitchen, 0048)
 - **Reporting:** report_subscriptions (weekly e-mail), impact_reports (public page)
 - **Research (tables ready, no screens yet):** research_projects, research_groups, research_participants, questionnaires, questionnaire_questions, questionnaire_responses
 - **Operations:** system_checks, job_runs
@@ -102,8 +102,8 @@ Schema in `supabase/migrations/` (0001 to 0047). Groups:
 | `#/register` | everyone | Register waste; three "likely now" suggestions (`suggest_products`, 0047: same moment of the day and weekday count more, recent weeks count more), the rest of the quick buttons and the categories behind "Show more products"; today's weather and team streak in the header; kitchen mode |
 | `#/records` | everyone (own) / managers (all) | List with filters, weather per day, correct or delete; under each value the calculation (kg × price/kg) and where the price came from, the default price in amber |
 | `#/gallery` | everyone | Waste photos, heaviest first; filter estimated vs weighed; inedible trim hidden by default; slideshow; impact poster (managers and up) |
-| `#/dashboard` | managers and up | Summary line, KPIs, daily chart, by category / reason / product / section, weather and waste, print, Excel export |
-| `#/interventions` | everyone | Page "Improve": tabs Interventions / Best practices / Industry. Everyone reads the organization's interventions with their before/after effect (0045); suggestions, new and edit for managers and up |
+| `#/dashboard` | managers and up | Summary line, KPIs, benchmark card (0048), daily chart, by category / reason / product / section, weather and waste, print, Excel export |
+| `#/interventions` | everyone | Page "Improve": tabs Interventions / Best practices / Industry. Everyone reads the organization's interventions with their before/after effect (0045); suggestions, new and edit for managers and up. Industry: KITRO report to download (`web/docs/`), rules and what is coming (NL), practices per kind of kitchen, cases with a measured result |
 | `#/leaderboard` | when switched on | Sections within a restaurant, prevention ideas |
 | `#/settings/...` | per permission | Products (with search), suppliers, invoices, menu, guests per day, targets, restaurants, users, sales, weekly e-mail, leaderboard, export, organization, page access, audit, organizations, system check |
 | `#/profile` | everyone | Name, language, password |
@@ -194,3 +194,18 @@ idea fills in its title and description.
 we-language, no names or sections, the good news first (only when waste per day fell 3% or more, otherwise the
 number of registrations), a question under the heaviest photo, reasons instead of people, one thing we are trying
 now, and an empty box for ideas.
+
+## 14. Benchmarks (0048)
+
+`benchmarks` holds one row per kind of kitchen (academic canteen, workplace canteen, restaurant, quick service,
+hotel, hospital): same for every organization, read-only, always with a source. Two kinds of number, never mixed:
+
+- **Avoidable waste per guest** against good practice and best in class (BAFU / United Against Waste / ZHAW,
+  Leitfaden Gastronomie 2026, grams per main meal of about 450 g).
+- **All waste per guest**, inedible trim included, against the too-high line (same source) and the published average
+  (EPA Ireland, per cover, 2016-2018).
+
+`organizations.benchmark_segment` decides which one the dashboard shows big (Settings › Organization); the others
+are a small table underneath. Existing organizations were set to academic canteen; new ones start on restaurant.
+"Us" is computed in the browser (`web/js/benchmarks.js`) from `dashboard_daily`: finished, registered days with a
+guest number only, at least 5 of them. The same `segment` picks the practices shown first under Improve › Industry.

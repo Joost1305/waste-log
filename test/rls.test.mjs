@@ -753,9 +753,10 @@ test('gallery hides inedible trim by default; industry examples readable by ever
   assert.ok(show.rows.some((r) => r.photo_path === path));
   assert.ok(only.rows.length >= 1 && only.rows.every((r) => r.reason === 'Inedible trim (peel, seeds, bones)'));
   assert.equal(show.total, hide.total + only.total);
-  const ex = await as(db, U['student@hth'], ({ q }) => q('select code, source_url from industry_examples'));
-  assert.equal(ex.length, 15);
-  assert.ok(ex.every((r) => r.source_url.startsWith('https://')) && !ex.some((r) => /orbisk|winnow/i.test(r.code + r.source_url)));
+  const ex = await as(db, U['student@hth'], ({ q }) => q('select code, kind, source_url from industry_examples'));
+  // 15 cases from 0035 + 4 from 0048, plus KITRO practices; a source is a web page or a report we host in web/docs/
+  assert.equal(ex.filter((r) => r.kind === 'case').length, 19);
+  assert.ok(ex.every((r) => r.source_url.startsWith('https://') || r.source_url.startsWith('docs/')) && !ex.some((r) => /orbisk|winnow/i.test(r.code + r.source_url)));
   await assert.rejects(as(db, U['orgadmin@hth'], ({ q }) => q(`insert into industry_examples (code, who, title, solution, source_name, source_url) values ('x','x','{}','{}','x','https://x')`)));
 });
 

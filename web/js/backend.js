@@ -113,7 +113,7 @@ route('POST', '/organizations/:id/admin', async ({ p, body }) => invoke('admin-u
   language: body.language || 'en', invite: true, is_active: true, restaurant_ids: [], redirect_to: `${location.origin}${location.pathname}` }));
 route('GET', '/organization', async () => check(await sb.from('organizations').select('*').eq('id', ctx.orgId).single()));
 route('PATCH', '/organization', async ({ body }) =>
-  check(await sb.from('organizations').update(pick(body, ['name', 'default_value_per_kg', 'default_language', 'currency', 'weather_enabled', 'leaderboard_enabled', 'leaderboard_prize', 'leaderboard_period', 'leaderboard_season_start', 'sales_enabled', 'hidden_pages'])).eq('id', ctx.orgId).select().single()));
+  check(await sb.from('organizations').update(pick(body, ['name', 'default_value_per_kg', 'default_language', 'currency', 'weather_enabled', 'leaderboard_enabled', 'leaderboard_prize', 'leaderboard_period', 'leaderboard_season_start', 'sales_enabled', 'hidden_pages', 'benchmark_segment'])).eq('id', ctx.orgId).select().single()));
 
 // restaurants
 route('GET', '/restaurants', async () => check(await sb.from('restaurants').select('*').eq('organization_id', ctx.orgId).is('deleted_at', null).order('name')));
@@ -344,7 +344,9 @@ const BP_FIELDS = ['restaurant_id', 'intervention_id', 'category_id', 'title', '
   'attachment_path', 'attachment_name', 'attachment_type'];
 // examples from elsewhere (same list for every organization, read-only)
 route('GET', '/industry-examples', async () =>
-  check(await sb.from('industry_examples').select('id, code, who, place, year, category_id, title, solution, result, result_change_pct, source_name, source_url, reason_codes').order('sort_order')));
+  check(await sb.from('industry_examples').select('id, code, who, place, year, category_id, title, solution, result, result_change_pct, source_name, source_url, reason_codes, kind, segment').order('sort_order')));
+// benchmarks per kind of kitchen (same for every organization, read-only); the organization picks its main one
+route('GET', '/benchmarks', async () => check(await sb.from('benchmarks').select('*').order('sort_order')));
 route('GET', '/best-practices', async () => check(await sb.rpc('best_practices_list', { p_org: ctx.orgId, p_lang: ctx.lang })));
 route('POST', '/best-practices', async ({ body }) =>
   check(await sb.from('best_practices').insert({ ...pick(body, BP_FIELDS), organization_id: ctx.orgId }).select('id').single()));

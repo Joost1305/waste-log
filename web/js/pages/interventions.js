@@ -7,6 +7,7 @@
 import { state, api, app, esc, fmt, toast, toastError, todayIso, $, $$, openModal, confirmDialog, formHtml, readForm, printPage } from '../core.js';
 import { t, lang } from '../i18n.js';
 import { documentUrl } from '../backend.js';
+import { loadBenchmarks } from '../benchmarks.js';
 
 const STATUSES = ['planned', 'active', 'completed', 'stopped'];
 let tab = 'interventions';
@@ -321,30 +322,88 @@ function categorySelect(cats, onPick) {
     <option value="">${t('all_categories')}</option>
     ${cats.map((c) => `<option value="${c.id}" ${String(c.id) === filt.category_id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></form>`;
 }
+// Reports to download: static files in web/docs/, same for every organization
+const DOCS = [{ key: 'kitro', file: 'docs/kitro-food-waste-report-2026.pdf', title: 'KITRO Food Waste Report', year: '2026', pages: 51, size: '5.7 MB', points: 4 }];
+let practiceSeg = null; // which kitchen type's practices are shown; starts at the organization's own benchmark
+
+function docsHtml() {
+  return DOCS.map((d) => `<div class="card doc-card">
+    <div class="doc-main"><div class="bm-eyebrow">${t('doc_eyebrow')}</div>
+      <h3>${esc(d.title)} ${esc(d.year)}</h3>
+      <p class="small muted">${t('doc_' + d.key + '_sub', { n: d.pages })}</p>
+      <ul class="doc-points">${Array.from({ length: d.points }, (_, i) => `<li>${t(`doc_${d.key}_p${i + 1}`)}</li>`).join('')}</ul></div>
+    <div class="doc-actions no-print"><a class="btn-sm btn-primary" href="${d.file}" download>&#11015; ${t('doc_download')} (${d.size})</a>
+      <a class="btn-sm" href="${d.file}" target="_blank" rel="noopener">${t('doc_open')}</a></div></div>`).join('');
+}
+
+// Rules and what is coming, for kitchens in the Netherlands (texts in i18n, rl_*). A summary, not legal advice.
+const RULES = [
+  { k: 'nl_sep', when: 'now', url: 'https://ondernemersplein.overheid.nl/wetten-en-regels/afval-scheiden/' },
+  { k: 'nl_goal', when: 'now', url: 'https://www.eerstekamer.nl/behandeling/20260609/brief_regering_voedselverspilling/document3/f=/vmyaii2jhtvi.pdf' },
+  { k: 'eu_wfd', when: 'now', url: 'https://eur-lex.europa.eu/legal-content/NL/TXT/PDF/?uri=OJ:L_202501892' },
+  { k: 'abroad', when: 'now', url: 'docs/kitro-food-waste-report-2026.pdf' },
+  { k: 'nl_impl', when: 'coming', url: 'https://zoek.officielebekendmakingen.nl/dossier/blg-1276508.pdf' },
+  { k: 'iso', when: 'coming', url: 'docs/kitro-food-waste-report-2026.pdf' },
+  { k: 'ppwr', when: 'coming', url: 'https://khn.nl/nieuws/sup-wetgeving-dit-zijn-de-nieuwe-wijzigingen-in-2026' },
+];
+function rulesHtml() {
+  return `<div class="card rl-card"><h2>${t('rl_title')}</h2><p class="small muted" style="margin-top:-4px">${t('rl_sub')}</p>
+    <ul class="rl-list">${RULES.map((r) => `<li><span class="rl-when ${r.when}">${t('rl_' + r.when)}</span>
+      <span>${t('rl_' + r.k)} <a class="small no-print" href="${r.url}" target="_blank" rel="noopener">${t('bp_source')}</a></span></li>`).join('')}</ul>
+    <p class="small muted" style="margin:8px 0 0">${t('rl_why')}</p></div>`;
+}
+
 async function drawIndustry() {
   const L = lang();
   const pick = (j) => (j ? j[L] || j.en || '' : '');
+  let benches = [];
   if (!industry) {
     $('#iv-body').innerHTML = '<div class="card empty"><span class="spinner"></span></div>';
     try { industry = (await api('/industry-examples')).data || []; } catch (e) { toastError(e); industry = null; return; }
     if (tab !== 'industry') return;
   }
+  try { benches = await loadBenchmarks(); } catch { benches = []; }
+  if (tab !== 'industry') return;
   const cats = bps.categories || [];
   const used = new Set(industry.map((r) => r.category_id));
   $('#iv-filters').innerHTML = `${categorySelect(cats.filter((c) => used.has(c.id)), drawIndustry)}
     <p class="small muted" style="margin:0 2px 12px">${t('bp_industry_note')}</p>`;
   const rows = industry.filter((r) => !filt.category_id || String(r.category_id) === filt.category_id);
-  $('#iv-body').innerHTML = `<div class="bp-grid">${rows.map((r) => {
-    const cat = cats.find((c) => c.id === r.category_id);
+  const cases = rows.filter((r) => (r.kind || 'case') === 'case');
+  const practices = rows.filter((r) => r.kind === 'practice');
+  // Practices: the chosen kitchen type first, then the ones for every kitchen
+  const segs = benches.filter((b) => industry.some((r) => r.kind === 'practice' && r.segment === b.segment));
+  const own = (state.meta.organization || {}).benchmark_segment;
+  const seg = practiceSeg || (segs.some((b) => b.segment === own) ? own : (segs[0] && segs[0].segment));
+  const segLabel = (code) => { const b = benches.find((x) => x.segment === code); return b ? pick(b.labels) : code; };
+  const mine = practices.filter((r) => r.segment === seg);
+  const general = practices.filter((r) => !r.segment);
+  const catOf = (r) => cats.find((c) => c.id === r.category_id);
+  const prItem = (r) => `<li class="pr-item"><div class="pr-title">${esc(pick(r.title))}${catOf(r) ? ` <span class="badge green">${esc(catOf(r).label)}</span>` : ''}</div>
+    <div class="small">${esc(pick(r.solution))}</div></li>`;
+  const srcLink = (r) => `<a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.source_name)}</a>`;
+  const prSources = [...new Map([...mine, ...general].map((r) => [r.source_name, r])).values()];
+  const practicesHtml = practices.length ? `<div class="card pr-card">
+    <div class="pr-head"><h2>${t('pr_title', { k: esc(segLabel(seg)) })}</h2>
+      ${segs.length > 1 ? `<select id="pr-seg" class="no-print" aria-label="${t('bm_kitchen')}">${segs.map((b) => `<option value="${b.segment}" ${b.segment === seg ? 'selected' : ''}>${esc(pick(b.labels))}</option>`).join('')}</select>` : ''}</div>
+    ${mine.length ? `<ul class="pr-list">${mine.map(prItem).join('')}</ul>` : `<p class="small muted">${t('pr_none_seg')}</p>`}
+    ${general.length ? `<h3 style="margin-top:14px">${t('pr_every')}</h3><ul class="pr-list">${general.map(prItem).join('')}</ul>` : ''}
+    ${prSources.length ? `<div class="small muted" style="margin-top:8px">${t('bp_source')}: ${prSources.map(srcLink).join(', ')}</div>` : ''}</div>` : '';
+  $('#iv-body').innerHTML = `${filt.category_id ? '' : docsHtml() + rulesHtml()}${practicesHtml}
+    ${cases.length ? `<h2 class="ind-h">${t('pr_cases')}</h2>` : ''}
+    <div class="bp-grid">${cases.map((r) => {
+    const cat = catOf(r);
     return `<article class="card bp-card">
       <div class="small muted">${cat ? `<span class="badge green">${esc(cat.label)}</span> ` : ''}${esc(r.who)}${r.place ? ` · ${esc(r.place)}` : ''}${r.year ? ` · ${esc(r.year === 'ongoing' ? t('bp_ongoing') : r.year)}` : ''}</div>
       <h3>${esc(pick(r.title))}</h3>
       ${r.result_change_pct != null ? `<div class="iv-effect ${r.result_change_pct <= 0 ? 'good' : 'bad'}">${r.result_change_pct > 0 ? '+' : '−'}${fmt.pct(Math.abs(r.result_change_pct), 0)} <span>${t('bp_waste')}</span></div>` : ''}
       <div class="bp-sec"><strong>${t('bp_solution')}</strong><p>${esc(pick(r.solution))}</p></div>
       ${r.result ? `<div class="bp-sec"><strong>${t('bp_result')}</strong><p>${esc(pick(r.result))}</p></div>` : ''}
-      <div class="small" style="margin-top:8px">${t('bp_source')}: <a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.source_name)}</a></div>
+      <div class="small" style="margin-top:8px">${t('bp_source')}: ${srcLink(r)}</div>
     </article>`;
   }).join('')}</div>`;
+  const sel = $('#pr-seg');
+  if (sel) sel.onchange = () => { practiceSeg = sel.value; drawIndustry(); };
 }
 
 function drawBestPractices() {
