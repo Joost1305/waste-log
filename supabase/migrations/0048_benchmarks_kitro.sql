@@ -58,7 +58,8 @@ on conflict (segment) do nothing;
 
 alter table public.organizations add column if not exists benchmark_segment text not null default 'restaurant'
   references public.benchmarks(segment) on update cascade;
-update public.organizations set benchmark_segment = 'academic_canteen' where benchmark_segment = 'restaurant';
+-- The bistro demo stays on restaurant: it shows how another kind of kitchen looks
+update public.organizations set benchmark_segment = 'academic_canteen' where benchmark_segment = 'restaurant' and slug <> 'demo-bistro-group';
 
 -- app_meta: the dashboard needs the main benchmark without an extra call
 do $do$
