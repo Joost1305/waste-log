@@ -1,6 +1,6 @@
 # Architecture
 
-Updated 29 November 2026, after migration 0048. Source of truth is the code in the
+Updated 29 November 2026, after migration 0049. Source of truth is the code in the
 `Joost1305/waste-log` repo; this document describes what is actually built.
 
 ## 1. Product architecture
@@ -81,7 +81,7 @@ permissions. A user can never grant a role above their own.
 
 ## 5. Data model
 
-Schema in `supabase/migrations/` (0001 to 0048). Groups:
+Schema in `supabase/migrations/` (0001 to 0049). Groups:
 
 - **Tenancy:** organizations (incl. `hidden_pages`, `benchmark_segment`), restaurants (incl. `open_days`, coordinates), roles, users, user_restaurants, sections, audit_log
 - **Taxonomy:** waste_categories (+ CO₂ factor), categories, waste_reasons (avoidable or not; inedible trim counts in kg and CO₂ but not in euros)
@@ -105,7 +105,7 @@ Schema in `supabase/migrations/` (0001 to 0048). Groups:
 | `#/dashboard` | managers and up | Summary line, KPIs, benchmark card (0048), daily chart, by category / reason / product / section, weather and waste, print, Excel export |
 | `#/interventions` | everyone | Page "Improve": tabs Interventions / Best practices / Industry. Everyone reads the organization's interventions with their before/after effect (0045); suggestions, new and edit for managers and up. Industry: KITRO report to download (`web/docs/`), rules and what is coming (NL), practices per kind of kitchen, cases with a measured result |
 | `#/leaderboard` | when switched on | Sections within a restaurant, prevention ideas |
-| `#/settings/...` | per permission | Products (with search), suppliers, invoices, menu, guests per day, targets, restaurants, users, sales, weekly e-mail, leaderboard, export, organization, page access, audit, organizations, system check |
+| `#/settings/...` | per permission | Products (with search), suppliers, invoices, menu, guests per day, targets, restaurants, users, sales, weekly e-mail, leaderboard, export (incl. compliance report per site, 0049), organization, page access, audit, organizations, system check |
 | `#/profile` | everyone | Name, language, password |
 | `#/impact` | public, by link | Aggregated waste trend of a restaurant or organization |
 
@@ -209,3 +209,14 @@ hotel, hospital): same for every organization, read-only, always with a source. 
 are a small table underneath. Existing organizations were set to academic canteen; new ones start on restaurant.
 "Us" is computed in the browser (`web/js/benchmarks.js`) from `dashboard_daily`: finished, registered days with a
 guest number only, at least 5 of them. The same `segment` picks the practices shown first under Improve › Industry.
+
+## 15. Compliance report per site (0049)
+
+Settings › Export › Compliance report: an Excel file with what rules and auditors ask for. `compliance_report`
+(security invoker, managers and up) returns per site: the chosen period (open days, registered days, coverage,
+kg total / avoidable / inedible, share weighed vs AI-estimated, guests and per guest, avoidable value, CO₂), a baseline
+window (first 30 registered open days) and a current window (last 30), months and causes. The browser
+(`exportCompliance` in `web/js/export.js`) picks the main measure (avoidable g per guest when both windows have guest
+numbers on at least 70% of days, else avoidable kg per registered day), reports a change only from 60 registered days,
+adds the organization's interventions with their effect, the main benchmark and a Method sheet, and flags each site
+for coverage under 80%, more than 20% estimated, or guest numbers on fewer than 70% of days. Today is never included.

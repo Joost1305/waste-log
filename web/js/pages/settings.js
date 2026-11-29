@@ -2,7 +2,7 @@
 // organization, audit log and (super admin) organizations. One generic CRUD view.
 import { state, api, app, esc, fmt, toast, toastError, todayIso, $, $$, openModal, confirmDialog, formHtml, readForm, loadMeta, labelOf, bindPlaceFields } from '../core.js';
 import { t, LANGS, lang } from '../i18n.js';
-import { exportAll } from '../export.js';
+import { exportAll, exportCompliance } from '../export.js';
 import { openProductImport } from '../product-import.js';
 import { openMissingProducts } from '../missing-products.js';
 import { renderInvoices } from '../invoices.js';
@@ -665,6 +665,7 @@ async function previewWeekly(s, row, reload) {
   });
 }
 
+const addDays = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.toLocaleDateString('sv-SE'); };
 function renderExport(el) {
   const meta = state.meta;
   el.innerHTML = `<form class="card" id="exp-form"><h2>${t('export_title')}</h2>
@@ -675,7 +676,21 @@ function renderExport(el) {
       <div class="field"><label>${t('from')}</label><input type="date" name="from"></div>
       <div class="field"><label>${t('to')}</label><input type="date" name="to"></div>
     </div>
-    <button class="btn-primary" type="submit">&#11015; ${t('export_xlsx')}</button></form>`;
+    <button class="btn-primary" type="submit">&#11015; ${t('export_xlsx')}</button></form>
+    <form class="card" id="cr-form" style="margin-top:16px"><h2>${t('cr_title')}</h2>
+    <p class="muted small">${t('cr_sub')}</p>
+    <div class="field-row">
+      <div class="field"><label>${t('from')}</label><input type="date" name="from" value="${addDays(todayIso(), -365)}"></div>
+      <div class="field"><label>${t('to')}</label><input type="date" name="to" value="${addDays(todayIso(), -1)}"></div>
+    </div>
+    <button class="btn-primary" type="submit">&#11015; ${t('cr_btn')}</button></form>`;
+  $('#cr-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fm = e.target; const btn = fm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    await exportCompliance({ from: fm.from.value, to: fm.to.value });
+    btn.disabled = false;
+  };
   $('#exp-form').onsubmit = async (e) => {
     e.preventDefault();
     const fm = e.target; const btn = fm.querySelector('button[type=submit]');

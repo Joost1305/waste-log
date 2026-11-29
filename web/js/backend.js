@@ -345,6 +345,9 @@ const BP_FIELDS = ['restaurant_id', 'intervention_id', 'category_id', 'title', '
 // examples from elsewhere (same list for every organization, read-only)
 route('GET', '/industry-examples', async () =>
   check(await sb.from('industry_examples').select('id, code, who, place, year, category_id, title, solution, result, result_change_pct, source_name, source_url, reason_codes, kind, segment').order('sort_order')));
+// compliance report per site: baseline, trend, coverage, weighed vs estimated (0049)
+route('GET', '/compliance-report', async ({ query }) => check(await sb.rpc('compliance_report', {
+  p_org: ctx.orgId, p_from: query.from || null, p_to: query.to || null, p_lang: ctx.lang })));
 // benchmarks per kind of kitchen (same for every organization, read-only); the organization picks its main one
 route('GET', '/benchmarks', async () => check(await sb.from('benchmarks').select('*').order('sort_order')));
 route('GET', '/best-practices', async () => check(await sb.rpc('best_practices_list', { p_org: ctx.orgId, p_lang: ctx.lang })));

@@ -1,7 +1,7 @@
 // Excel exports: dashboard (summary + all records of the period), records list, and everything.
 // All data comes through the normal API, so Row Level Security decides what ends up in the file.
 import { state, api, toast, toastError, todayIso } from './core.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 import { buildXlsx, downloadBlob } from './xlsx.js';
 
 const n = (v, fmt) => ({ n: v == null ? null : Number(v), fmt });
@@ -156,5 +156,113 @@ export function exportAll({ from, to, restaurant_id }) {
     }
     sheets.push(filterSheet([[t('restaurant'), restaurantName(restaurant_id)], [t('period'), `${from || '…'} – ${to || '…'}`]]));
     downloadBlob(buildXlsx(sheets), fileName([state.meta.organization?.name, from || 'all', to]));
+  });
+}
+
+// ------------------------------------------------------------------ compliance report per site (0049)
+// What rules and auditors ask for: a measured baseline per site, the trend since, how complete the measurement is
+// and how much was weighed. Main measure: avoidable waste per guest when guest numbers cover most days,
+// otherwise avoidable kg per registered day. Change only once baseline and current window no longer overlap.
+const GUEST_OK = 70; const COVER_OK = 80; const EST_MAX = 20;
+
+export function complianceMeasure(site) {
+  const b = site.windows && site.windows.baseline; const c = site.windows && site.windows.current;
+  if (!b || !c) return null;
+  const perGuest = (w) => w.days > 0 && (w.guest_days * 100) / w.days >= GUEST_OK && w.ag_per_guest != null;
+  const metric = perGuest(b) && perGuest(c) ? 'guest' : 'day';
+  const val = (w) => Number(metric === 'guest' ? w.ag_per_guest : w.akg_per_day);
+  const enough = (site.registered_days_total || 0) >= 60;
+  const change = enough && val(b) > 0 ? ((val(c) - val(b)) / val(b)) * 100 : null;
+  return { metric, base: val(b), cur: val(c), change, enough };
+}
+
+function complianceFlags(site, m) {
+  const p = site.period || {}; const out = [];
+  if (!site.period) return [t('cr_f_none')];
+  if (!m || !m.enough) out.push(t('cr_f_baseline', { n: site.registered_days_total || 0 }));
+  if (p.coverage_pct != null && p.coverage_pct < COVER_OK) out.push(t('cr_f_coverage', { p: fmt0(p.coverage_pct) }));
+  if (p.weighed_pct != null && 100 - p.weighed_pct > EST_MAX) out.push(t('cr_f_estimated', { p: fmt0(100 - p.weighed_pct) }));
+  if (p.guest_coverage_pct != null && p.guest_coverage_pct < GUEST_OK) out.push(t('cr_f_guests', { p: fmt0(p.guest_coverage_pct) }));
+  return out.length ? out : [t('cr_f_ok')];
+}
+const fmt0 = (v) => String(Math.round(Number(v)));
+
+export function exportCompliance({ from, to }) {
+  return run(async () => {
+    const [r, ivs, benches] = await Promise.all([
+      api('/compliance-report', { query: { from, to } }).then((x) => x.data),
+      api('/interventions').then((x) => x.data || []).catch(() => []),
+      api('/benchmarks').then((x) => x.data || []).catch(() => []),
+    ]);
+    const sites = (r.sites || []).filter((s) => s.first_registration);
+    if (!sites.length) return false;
+    const cur = state.meta.organization?.currency || 'EUR';
+    const bench = benches.find((b) => b.segment === r.benchmark_segment);
+    const lbl = (j) => (j ? j[lang()] || j.en : '');
+    const mLabel = (m) => t(m.metric === 'guest' ? 'cr_m_guest' : 'cr_m_day');
+    const dt = (d) => (d ? { date: d } : '');
+
+    const summary = [[t('restaurant'), t('cr_city'), t('cr_first'), t('cr_open_days'), t('cr_reg_days'), `${t('cr_coverage')} (%)`,
+      t('kpi_records'), `${t('cr_total')} (kg)`, `${t('cr_avoidable')} (kg)`, `${t('cr_inedible')} (kg)`, `${t('cr_weighed')} (%)`, `${t('cr_estimated')} (kg)`,
+      t('cr_guests'), `${t('cr_guest_cov')} (%)`, `${t('cr_g_guest')} (g)`, `${t('cr_ag_guest')} (g)`,
+      ...(bench ? [`${t('bm_good')} (g)`] : []), `${t('cr_avoid_value')} (${cur})`, t('co2_kg'),
+      t('cr_measure'), t('cr_base'), t('cr_now'), `${t('cr_change')} (%)`, t('cr_quality')]];
+    for (const s of sites) {
+      const p = s.period || {}; const m = complianceMeasure(s);
+      summary.push([s.name, s.city || '', dt(s.first_registration), p.open_days ?? null, p.registered_days ?? null, pct(p.coverage_pct),
+        p.records ?? null, kg(p.kg), kg(p.akg), kg(p.inedible_kg), pct(p.weighed_pct), kg(p.est_kg),
+        p.guests ?? null, pct(p.guest_coverage_pct), n(p.g_per_guest, 'dec1'), n(p.ag_per_guest, 'dec1'),
+        ...(bench ? [n(bench.good_g, 'dec1')] : []), money(p.avoidable_value), kg(p.co2e_kg),
+        m ? mLabel(m) : '', m ? n(m.base, 'dec1') : null, m ? n(m.cur, 'dec1') : null, m ? pct(m.change) : null,
+        complianceFlags(s, m).join('; ')]);
+    }
+
+    const winRows = [[t('restaurant'), t('cr_window'), t('from'), t('to'), t('cr_reg_days'), `kg ${t('per_day')}`, `${t('cr_avoidable')} kg ${t('per_day')}`,
+      t('cr_guest_days'), t('cr_guests'), `${t('cr_g_guest')} (g)`, `${t('cr_ag_guest')} (g)`]];
+    for (const s of sites) for (const k of ['baseline', 'current']) {
+      const w = s.windows && s.windows[k]; if (!w) continue;
+      winRows.push([s.name, t('cr_w_' + k), dt(w.from), dt(w.to), w.days, kg(w.kg_per_day), kg(w.akg_per_day), w.guest_days, w.guests,
+        n(w.g_per_guest, 'dec1'), n(w.ag_per_guest, 'dec1')]);
+    }
+
+    const monRows = [[t('restaurant'), t('cr_month'), t('cr_reg_days'), t('kpi_records'), `${t('cr_total')} (kg)`, `${t('cr_avoidable')} (kg)`,
+      `${t('cr_estimated')} (kg)`, `${t('cr_weighed')} (%)`, t('cr_guests'), `${t('cr_g_guest')} (g)`, `${t('cr_ag_guest')} (g)`, `${t('cr_avoid_value')} (${cur})`]];
+    for (const s of sites) for (const x of s.months) {
+      monRows.push([s.name, { date: x.month }, x.reg_days, x.records, kg(x.kg), kg(x.akg), kg(x.est_kg),
+        pct(Number(x.kg) > 0 ? ((x.kg - x.est_kg) * 100) / x.kg : null), x.guests, n(x.g_per_guest, 'dec1'), n(x.ag_per_guest, 'dec1'), money(x.avoidable_value)]);
+    }
+
+    const causeRows = [[t('restaurant'), t('reason'), t('cr_avoidable'), 'kg', t('kpi_records'), `${t('cr_share')} (%)`]];
+    for (const s of sites) {
+      const tot = s.causes.reduce((a, x) => a + Number(x.kg), 0);
+      for (const x of s.causes) causeRows.push([s.name, x.reason, yesNo(x.avoidable), kg(x.kg), x.records, pct(tot ? (x.kg * 100) / tot : null)]);
+    }
+
+    const siteIds = new Set(sites.map((s) => s.restaurant_id));
+    const ivRows = [[t('restaurant'), t('cr_measure_title'), t('iv_f_why'), t('cr_start'), t('cr_end'), t('status'), `${t('cr_effect')} (%)`, t('cr_effect_basis')]];
+    for (const i of ivs.filter((x) => siteIds.has(x.restaurant_id) && x.status !== 'planned')) {
+      const e = i.effect || {};
+      ivRows.push([i.restaurant_name, i.title, i.reason || '', dt(i.start_date), dt(i.end_date), t('iv_st_' + i.status),
+        e.status === 'ok' ? pct(e.change_pct) : null, e.status === 'ok' ? t(e.metric === 'per_guest' ? 'iv_per_guest' : 'iv_per_day') : t('cr_effect_open')]);
+    }
+
+    const method = [[t('cr_about'), ''],
+      [t('set_org'), r.organization || ''], [t('period'), `${r.from} – ${r.to}`],
+      [t('generated'), { date: new Date().toLocaleString('sv-SE').replace(' ', 'T') }],
+      ['', ''],
+      ...['baseline', 'measure', 'days', 'guests', 'weighed', 'avoidable', 'value', 'co2', 'flags', 'self'].map((k) => [t('cr_h_' + k), t('cr_t_' + k, { g: GUEST_OK, c: COVER_OK, e: EST_MAX })]),
+      ...(bench ? [['', ''], [t('bm_title'), lbl(bench.labels)],
+        [`${t('bm_good')} / ${t('bm_model')} (${t('bm_avoidable_short')})`, `${bench.good_g} g / ${bench.model_g} g`],
+        [`${t('bm_too_high')} (${t('bm_total_short')})`, `${bench.too_high_g} g`], [t('bm_sources'), `${bench.ref_source}, ${bench.ref_url}`]] : []),
+    ];
+
+    downloadBlob(buildXlsx([
+      { name: t('cr_sh_summary'), rows: summary },
+      { name: t('cr_sh_windows'), rows: winRows },
+      { name: t('cr_sh_months'), rows: monRows },
+      { name: t('cr_sh_causes'), rows: causeRows },
+      { name: t('cr_sh_measures'), rows: ivRows },
+      { name: t('cr_sh_method'), rows: method, widths: [30, 110] },
+    ]), fileName([r.organization, t('cr_file'), r.from, r.to]));
   });
 }
