@@ -220,3 +220,10 @@ window (first 30 registered open days) and a current window (last 30), months an
 numbers on at least 70% of days, else avoidable kg per registered day), reports a change only from 60 registered days,
 adds the organization's interventions with their effect, the main benchmark and a Method sheet, and flags each site
 for coverage under 80%, more than 20% estimated, or guest numbers on fewer than 70% of days. Today is never included.
+
+**Readable report** (`web/js/report.js`, button "Open as readable report"): the same data (`gatherCompliance`) as A4
+pages in poster style: a cover (headline, four figures, every site numbered with baseline → now and a reliability line),
+one page per site (baseline vs now, month by month with the good-practice line, causes, four reliability checks,
+measures with their effect) and a method and rules page. The headline only claims a reduction when sites have a complete
+baseline (60 registered days); it compares summed avoidable kg per day. Months with fewer than 5 registered days are left
+out of the chart. Print uses `@page report` (A4, no margin); Save as PDF photographs each page (`pagesToPdf` in core.js).

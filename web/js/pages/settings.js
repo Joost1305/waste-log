@@ -8,6 +8,7 @@ import { openMissingProducts } from '../missing-products.js';
 import { renderInvoices } from '../invoices.js';
 import { renderSales, openTillLinks } from '../sales.js';
 import { loadBenchmarks } from '../benchmarks.js';
+import { openReport } from '../report.js';
 
 // Sales (till reports) is an option per organization, switched on in Settings › Organization
 const salesOn = () => !!(state.meta.organization && state.meta.organization.sales_enabled);
@@ -683,7 +684,9 @@ function renderExport(el) {
       <div class="field"><label>${t('from')}</label><input type="date" name="from" value="${addDays(todayIso(), -365)}"></div>
       <div class="field"><label>${t('to')}</label><input type="date" name="to" value="${addDays(todayIso(), -1)}"></div>
     </div>
-    <button class="btn-primary" type="submit">&#11015; ${t('cr_btn')}</button></form>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-primary" type="button" id="cr-read">&#128196; ${t('rp_open')}</button>
+      <button type="submit">&#11015; ${t('cr_btn')}</button></div></form>`;
+  $('#cr-read').onclick = () => { const fm = $('#cr-form'); openReport({ from: fm.from.value, to: fm.to.value }); };
   $('#cr-form').onsubmit = async (e) => {
     e.preventDefault();
     const fm = e.target; const btn = fm.querySelector('button[type=submit]');

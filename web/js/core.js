@@ -298,6 +298,34 @@ export async function savePdf() {
     resizeCharts();
   }
 }
+// Save ready-made A4 pages (210 x 297 mm elements, e.g. the readable compliance report) as a PDF: one element, one page
+export async function pagesToPdf(pages, name) {
+  toast(t('pdf_making'), '', 20000);
+  try {
+    await pdfReady();
+    await Promise.all(pages.flatMap((p) => [...p.querySelectorAll('img')]).map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    for (let i = 0; i < pages.length; i++) {
+      const canvas = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      if (i) doc.addPage();
+      doc.addImage(canvas, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+    const file = `${name}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+    const blob = doc.output('blob');
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const f = new File([blob], file, { type: 'application/pdf' });
+    if (touch && navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: file }); } catch { /* closed the share sheet */ }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    toast(t('pdf_done'));
+  } catch (e) { toastError(e); }
+}
 // Any button marked data-pdf saves the current page as PDF
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-pdf]')) savePdf(); });
 

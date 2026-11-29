@@ -176,7 +176,7 @@ export function complianceMeasure(site) {
   return { metric, base: val(b), cur: val(c), change, enough };
 }
 
-function complianceFlags(site, m) {
+export function complianceFlags(site, m) {
   const p = site.period || {}; const out = [];
   if (!site.period) return [t('cr_f_none')];
   if (!m || !m.enough) out.push(t('cr_f_baseline', { n: site.registered_days_total || 0 }));
@@ -187,17 +187,24 @@ function complianceFlags(site, m) {
 }
 const fmt0 = (v) => String(Math.round(Number(v)));
 
+// Shared by the Excel file and the readable report (report.js): same call, same numbers
+export async function gatherCompliance({ from, to }) {
+  const [r, ivs, benches] = await Promise.all([
+    api('/compliance-report', { query: { from, to } }).then((x) => x.data),
+    api('/interventions').then((x) => x.data || []).catch(() => []),
+    api('/benchmarks').then((x) => x.data || []).catch(() => []),
+  ]);
+  const sites = (r.sites || []).filter((s) => s.first_registration);
+  const bench = benches.find((b) => b.segment === r.benchmark_segment) || null;
+  const siteIds = new Set(sites.map((s) => s.restaurant_id));
+  return { r, sites, bench, ivs: ivs.filter((x) => siteIds.has(x.restaurant_id) && x.status !== 'planned') };
+}
+
 export function exportCompliance({ from, to }) {
   return run(async () => {
-    const [r, ivs, benches] = await Promise.all([
-      api('/compliance-report', { query: { from, to } }).then((x) => x.data),
-      api('/interventions').then((x) => x.data || []).catch(() => []),
-      api('/benchmarks').then((x) => x.data || []).catch(() => []),
-    ]);
-    const sites = (r.sites || []).filter((s) => s.first_registration);
+    const { r, sites, bench, ivs } = await gatherCompliance({ from, to });
     if (!sites.length) return false;
     const cur = state.meta.organization?.currency || 'EUR';
-    const bench = benches.find((b) => b.segment === r.benchmark_segment);
     const lbl = (j) => (j ? j[lang()] || j.en : '');
     const mLabel = (m) => t(m.metric === 'guest' ? 'cr_m_guest' : 'cr_m_day');
     const dt = (d) => (d ? { date: d } : '');
@@ -238,9 +245,8 @@ export function exportCompliance({ from, to }) {
       for (const x of s.causes) causeRows.push([s.name, x.reason, yesNo(x.avoidable), kg(x.kg), x.records, pct(tot ? (x.kg * 100) / tot : null)]);
     }
 
-    const siteIds = new Set(sites.map((s) => s.restaurant_id));
     const ivRows = [[t('restaurant'), t('cr_measure_title'), t('iv_f_why'), t('cr_start'), t('cr_end'), t('status'), `${t('cr_effect')} (%)`, t('cr_effect_basis')]];
-    for (const i of ivs.filter((x) => siteIds.has(x.restaurant_id) && x.status !== 'planned')) {
+    for (const i of ivs) {
       const e = i.effect || {};
       ivRows.push([i.restaurant_name, i.title, i.reason || '', dt(i.start_date), dt(i.end_date), t('iv_st_' + i.status),
         e.status === 'ok' ? pct(e.change_pct) : null, e.status === 'ok' ? t(e.metric === 'per_guest' ? 'iv_per_guest' : 'iv_per_day') : t('cr_effect_open')]);
